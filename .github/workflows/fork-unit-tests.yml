@@ -1,0 +1,40 @@
+# Fork-only helper (not for upstream): run the unit tests of selected modules on any ref of this repository.
+# Usage: gh workflow run fork-unit-tests.yml --ref master -f ref=<branch or sha> [-f modules=runtime/rt,runtime/policy]
+name: Fork unit tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch or sha to test'
+        required: true
+      modules:
+        description: 'Comma-separated Maven modules, relative to jaxws-ri'
+        required: false
+        default: 'runtime/rt,runtime/policy'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: 17
+          cache: maven
+      - name: Test
+        env:
+          MODULES: ${{ inputs.modules }}
+        run: |
+          echo "testing $(git rev-parse HEAD) modules: $MODULES"
+          mvn -B -V -f jaxws-ri/pom.xml -Poss-release,snapshots -Dgpg.skip=true -DskipSBOM -pl "$MODULES" -am test
+      - name: Upload surefire reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: surefire-reports
+          path: jaxws-ri/**/target/surefire-reports/
+          if-no-files-found: ignore
