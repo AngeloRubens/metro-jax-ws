@@ -147,7 +147,7 @@ public class ReadAllStream extends InputStream {
 
     // Keeps data in memory until certain size
     private static class MemoryStream extends InputStream {
-        private static final int FIRST_CHUNK_SIZE = 512;
+        private static final int FIRST_CHUNK_SIZE = 8192;
         private static final int CHUNK_SIZE = 8192;
 
         private Chunk head, tail;
