@@ -21,6 +21,8 @@ import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 import java.io.IOException;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
@@ -199,7 +201,12 @@ public abstract class XMLStreamReaderFactory {
 
     public abstract XMLStreamReader doCreate(String systemId, InputStream in, boolean rejectDTDs);
 
-    private XMLStreamReader doCreate(String systemId, InputStream in, @NotNull String encoding, boolean rejectDTDs) {
+    /**
+     * Creates a reader for a byte stream whose encoding is known (e.g. from the HTTP Content-Type).
+     * The default wraps the stream in an {@link InputStreamReader}; subclasses may override it
+     * when their parser can decode the stream itself.
+     */
+    protected XMLStreamReader doCreate(String systemId, InputStream in, @NotNull String encoding, boolean rejectDTDs) {
         Reader reader;
         try {
             reader = new InputStreamReader(in, encoding);
@@ -413,6 +420,34 @@ public abstract class XMLStreamReaderFactory {
                 return xif.createXMLStreamReader(systemId,in);
             } catch (XMLStreamException e) {
                 throw new XMLReaderException("stax.cantCreate",e);
+            }
+        }
+
+        @Override
+        protected XMLStreamReader doCreate(String systemId, InputStream in, @NotNull String encoding, boolean rejectDTDs) {
+            // The StAX API cannot pass a system id together with an encoding. Only UTF-8 and ISO-8859-1 take
+            // the parser's own decoder: for the other charsets it either wraps an InputStreamReader itself (no gain)
+            // or decodes differently from the JDK (UTF-32 without byte order is little endian, US-ASCII rejects bytes above 0x7F).
+            if (systemId != null || !isUtf8OrLatin1(encoding)) {
+                return super.doCreate(systemId, in, encoding, rejectDTDs);
+            }
+            try {
+                // lets the parser decode the stream itself instead of going through an InputStreamReader
+                return xif.createXMLStreamReader(in, encoding);
+            } catch (XMLStreamException e) {
+                throw new XMLReaderException("stax.cantCreate",e);
+            }
+        }
+
+        private static boolean isUtf8OrLatin1(String encoding) {
+            if ("UTF-8".equalsIgnoreCase(encoding)) {
+                return true;
+            }
+            try {
+                Charset cs = Charset.forName(encoding);
+                return cs == StandardCharsets.UTF_8 || cs == StandardCharsets.ISO_8859_1;
+            } catch (IllegalArgumentException e) {
+                return false;   // illegal or unsupported name: reported by the InputStreamReader path
             }
         }
 
