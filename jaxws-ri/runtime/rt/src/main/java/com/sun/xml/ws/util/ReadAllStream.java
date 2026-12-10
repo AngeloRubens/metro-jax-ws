@@ -1,4 +1,5 @@
 /*
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation.
  * Copyright (c) 2009, 2022 Oracle and/or its affiliates. All rights reserved.
  *
  * This program and the accompanying materials are made available under the
@@ -82,6 +83,15 @@ public class ReadAllStream extends InputStream {
         return len;
     }
 
+    /** Total size of the in-memory buffers, from the first one not yet released by a read (for tests). */
+    int retainedMemoryBytes() {
+        int n = 0;
+        for (MemoryStream.Chunk c = memStream.head; c != null; c = c.next) {
+            n += c.buf.length;
+        }
+        return n;
+    }
+
     @Override
     public void close() throws IOException {
         if (!closed) {
@@ -137,6 +147,9 @@ public class ReadAllStream extends InputStream {
 
     // Keeps data in memory until certain size
     private static class MemoryStream extends InputStream {
+        private static final int FIRST_CHUNK_SIZE = 512;
+        private static final int CHUNK_SIZE = 8192;
+
         private Chunk head, tail;
         private int curOff;
 
@@ -159,8 +172,12 @@ public class ReadAllStream extends InputStream {
          */
         boolean readAll(InputStream in, long inMemory) throws IOException {
             long total = 0;
+            // Small messages must not retain a full 8K buffer: start small and double, but stop each
+            // step on a multiple of CHUNK_SIZE so that from there on the chunks (and the points where
+            // the in-memory limit is checked) are the same as with fixed 8K chunks.
+            int size = FIRST_CHUNK_SIZE;
             while(true) {
-                byte[] buf = new byte[8192];
+                byte[] buf = new byte[size];
                 int read = fill(in, buf);
                 total += read;
                 if (read != 0) {
@@ -169,9 +186,14 @@ public class ReadAllStream extends InputStream {
                 if (read != buf.length) {
                     return true;
                 }        // EOF
-                if (total > inMemory) {
-                    return false; // Reached in-memory size
-                }       
+                if (total % CHUNK_SIZE == 0) {
+                    if (total > inMemory) {
+                        return false; // Reached in-memory size
+                    }
+                    size = CHUNK_SIZE;
+                } else {
+                    size = Math.min(size << 1, CHUNK_SIZE - (int) (total % CHUNK_SIZE));
+                }
             }
         }
 
