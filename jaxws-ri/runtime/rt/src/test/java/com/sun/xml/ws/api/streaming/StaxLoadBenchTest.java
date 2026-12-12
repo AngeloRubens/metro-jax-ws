@@ -73,7 +73,7 @@ public class StaxLoadBenchTest {
         int threads = Runtime.getRuntime().availableProcessors();
         long millis = 4000;
         System.out.println("BENCH java " + System.getProperty("java.version") + " cpus " + threads + " maxHeapMB " + Runtime.getRuntime().maxMemory() / (1 << 20)
-                + " gcs " + ManagementFactory.getGarbageCollectorMXBeans().stream().map(GarbageCollectorMXBean::getName).toList());
+                + " gcs " + ManagementFactory.getGarbageCollectorMXBeans().stream().map(GarbageCollectorMXBean::getName).collect(java.util.stream.Collectors.toList()));
         for (boolean nonAscii : new boolean[] {false, true}) {
             for (int size : new int[] {1_000, 10_000}) {
                 byte[] xml = message(size, nonAscii);
